@@ -1,14 +1,25 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { APPROVED, createTestContext, PARTNER_KEY, type TestContext } from "./support.js";
+import {
+  APPROVED,
+  Browser,
+  createEventAs,
+  createTestContext,
+  EVENT_FORM,
+  ORGANIZER_A,
+  PARTNER_KEY,
+  type TestContext,
+} from "./support.js";
 
 const PURCHASE = { buyerEmail: "ana@example.com", cardNumber: APPROVED };
 const JSON_TYPE = { "content-type": "application/json" };
 
 describe("API de parceiros (F04)", () => {
   let ctx: TestContext;
+  let organizer: Browser;
   before(async () => {
     ctx = await createTestContext();
+    organizer = await new Browser(ctx.app).login(ORGANIZER_A);
   });
   after(() => ctx.close());
 
@@ -18,6 +29,9 @@ describe("API de parceiros (F04)", () => {
     payload?: string | object,
     headers: Record<string, string> = { "x-api-key": PARTNER_KEY },
   ) => ctx.app.inject({ method, url: `/api/partner${path}`, headers, ...(payload && { payload }) });
+
+  const listed = async (id: string) =>
+    (await call("GET", "/events")).json().find((event: { id: string }) => event.id === id);
 
   it("sem chave ou com chave errada, 401 antes de qualquer verificação (C-F04-1)", async () => {
     const wrongKeys: Array<Record<string, string>> = [
@@ -49,5 +63,19 @@ describe("API de parceiros (F04)", () => {
     assert.equal(response.statusCode, 404);
     assert.deepEqual(response.json(), { error: "not_found" });
     assert.equal(response.headers["cache-control"], "no-store");
+  });
+
+  it("lista só evento à venda, com os campos do contrato (C-F04-2, C-F04-3)", async () => {
+    const id = await createEventAs(organizer, { price: "99,90" }, false);
+    assert.equal(await listed(id), undefined);
+    await organizer.post(`/organizador/eventos/${id}/publicar`);
+    assert.equal((await call("GET", "/events")).statusCode, 200);
+    assert.deepEqual(await listed(id), {
+      id,
+      name: EVENT_FORM.name,
+      startsAt: `${EVENT_FORM.startsAt}:00-03:00`,
+      priceCents: 9_990,
+      availableSeats: 2,
+    });
   });
 });
