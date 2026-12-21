@@ -8,6 +8,7 @@ import { organizerEventRoutes, storefrontRoutes } from "./events/routes.js";
 import { html } from "./http/html.js";
 import { sendNotFound, sendPage } from "./http/layout.js";
 import { registerSession, requireOrganizer } from "./http/session.js";
+import { partnerApiRoutes } from "./partner-api/routes.js";
 import { ticketingRoutes } from "./ticketing/routes.js";
 
 export interface AppDeps {
@@ -22,6 +23,12 @@ export async function buildApp({
   logger = false,
 }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger: logger && { level: "warn" }, bodyLimit: 64 * 1024 });
+
+  // Antes do formbody e da sessão: a API só lê JSON, e a chave é conferida antes de tudo.
+  await app.register(async (partner) => partnerApiRoutes(partner, pool, config), {
+    prefix: "/api/partner",
+  });
+
   await app.register(cookie);
   await app.register(formbody);
   registerSession(app, pool);
