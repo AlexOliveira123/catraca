@@ -1,8 +1,22 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
+import type pg from "pg";
 import { CHECKIN_MESSAGE, decideCheckin, normalizeCode } from "../src/checkin/checkin.js";
+import { checkIn } from "../src/checkin/service.js";
+import { createPool } from "../src/db.js";
 import type { EventStatus } from "../src/events/event.js";
-import type { TicketStatus } from "../src/ticketing/service.js";
+import { lockEvent } from "../src/events/service.js";
+import { createSimulatedGateway } from "../src/gateway/simulated.js";
+import { deliverDueResponses } from "../src/gateway/worker.js";
+import { purchaseTicket, type TicketStatus } from "../src/ticketing/service.js";
+import {
+  APPROVED,
+  Browser,
+  createEventAs,
+  createTestContext,
+  ORGANIZER_A,
+  type TestContext,
+} from "./support.js";
 
 const INVALID = "Ingresso inválido para este evento";
 const CANCELLED = "Evento cancelado";
@@ -57,6 +71,82 @@ describe("regra do check-in (R10, C-F06-8)", () => {
     // "ſ" vira "S" em maiúscula: não pode passar por letra do alfabeto.
     for (const text of ["", "   ", "K7Q2 M9XA", "K7Q2M9X0", "K7Q2M9X\0", "K7Q2M9Xſ", "' OR 1=1"]) {
       assert.equal(normalizeCode(text), null, JSON.stringify(text));
+    }
+  });
+});
+
+const ROUNDS = 15;
+
+/** Compra real; fica pendente até `deliverDueResponses`. Devolve o código. */
+async function buy(ctx: TestContext, eventId: string, cardNumber = APPROVED): Promise<string> {
+  const result = await purchaseTicket(ctx.pool, createSimulatedGateway(0), {
+    eventId,
+    cardNumber,
+    buyer: { channel: "partner", email: "ana@example.com" },
+  });
+  assert.ok(result.ok);
+  return result.ticket.code;
+}
+
+async function checkedInAt(ctx: TestContext, code: string): Promise<Date | null> {
+  const { rows } = await ctx.pool.query("SELECT checked_in_at FROM tickets WHERE code = $1", [
+    code,
+  ]);
+  return rows[0].checked_in_at;
+}
+
+describe("check-ins simultâneos (AC-F06-2, C-F06-7)", () => {
+  let ctx: TestContext;
+  let organizer: Browser;
+  /** Segundo pool: equivale a um segundo processo, sem memória em comum. */
+  let otherPool: pg.Pool;
+  before(async () => {
+    ctx = await createTestContext();
+    otherPool = createPool(ctx.databaseUrl);
+    organizer = await new Browser(ctx.app).login(ORGANIZER_A);
+  });
+  after(async () => {
+    await otherPool.end();
+    await ctx.close();
+  });
+
+  it(`20 leituras do mesmo código liberam uma entrada, em ${ROUNDS} rodadas`, async () => {
+    const eventId = await createEventAs(organizer, { capacity: String(ROUNDS) });
+    for (let round = 0; round < ROUNDS; round++) {
+      const code = await buy(ctx, eventId);
+      await deliverDueResponses(ctx.pool);
+      const outcomes = await Promise.all(
+        Array.from({ length: 20 }, (_, i) =>
+          checkIn(i % 2 === 0 ? ctx.pool : otherPool, eventId, code),
+        ),
+      );
+      const count = (outcome: string) => outcomes.filter((other) => other === outcome).length;
+      assert.equal(count("admitted"), 1, `rodada ${round}`);
+      assert.equal(count("already_used"), 19, `rodada ${round}`);
+      assert.ok(await checkedInAt(ctx, code));
+    }
+  });
+
+  it("espera um cancelamento em andamento e não libera a entrada", async () => {
+    const eventId = await createEventAs(organizer);
+    const code = await buy(ctx, eventId);
+    await deliverDueResponses(ctx.pool);
+    const canceller = await otherPool.connect();
+    try {
+      await canceller.query("BEGIN");
+      await lockEvent(canceller, eventId);
+      const waiting = checkIn(ctx.pool, eventId, code);
+      const first = await Promise.race([
+        waiting,
+        new Promise((resolve) => setTimeout(resolve, 200, "esperando")),
+      ]);
+      assert.equal(first, "esperando");
+      await canceller.query("UPDATE events SET status = 'cancelled' WHERE id = $1", [eventId]);
+      await canceller.query("COMMIT");
+      assert.equal(await waiting, "event_cancelled");
+      assert.equal(await checkedInAt(ctx, code), null);
+    } finally {
+      canceller.release(true);
     }
   });
 });
