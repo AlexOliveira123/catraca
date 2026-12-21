@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
+import { deliverDueResponses } from "../src/gateway/worker.js";
 import {
   APPROVED,
   Browser,
   createEventAs,
   createTestContext,
+  DECLINED,
   EVENT_FORM,
   ORGANIZER_A,
   PARTICIPANT,
@@ -169,5 +171,40 @@ describe("API de parceiros (F04)", () => {
     const refused = await buyOnStorefront();
     assert.equal(refused.statusCode, 409);
     assert.match(refused.body, /Ingressos esgotados/);
+  });
+
+  it("consulta acompanha a resposta do gateway (C-F04-8)", async () => {
+    const eventId = await createEventAs(organizer);
+    const outcomes = { confirmed: APPROVED, declined: DECLINED };
+    for (const [status, cardNumber] of Object.entries(outcomes)) {
+      const { ticketId, code } = (await buy(eventId, { ...PURCHASE, cardNumber })).json();
+      const expected = { ticketId, code, eventId, checkedIn: false };
+      const pending = await call("GET", `/tickets/${ticketId}`);
+      assert.equal(pending.statusCode, 200);
+      assert.deepEqual(pending.json(), { ...expected, status: "pending" });
+      await deliverDueResponses(ctx.pool);
+      assert.deepEqual((await call("GET", `/tickets/${ticketId}`)).json(), { ...expected, status });
+    }
+    assert.equal((await listed(eventId)).availableSeats, 1);
+  });
+
+  it("ingresso inexistente ou com id inválido responde 404 (C-F04-9)", async () => {
+    for (const id of ["tkt_naoexiste", "x", "inv%C3%A1lido%00"]) {
+      const response = await call("GET", `/tickets/${id}`);
+      assert.equal(response.statusCode, 404, id);
+      assert.deepEqual(response.json(), { error: "ticket_not_found" });
+    }
+  });
+
+  it("consulta ingresso da vitrine com o mesmo código (C-F04-10)", async () => {
+    const eventId = await createEventAs(organizer);
+    const participant = await new Browser(ctx.app).login(PARTICIPANT);
+    await participant.post(`/eventos/${eventId}/comprar`, { cardNumber: APPROVED });
+    // A vitrine não expõe o id do ingresso; só ele vem do banco.
+    const { rows } = await ctx.pool.query("SELECT id FROM tickets WHERE event_id = $1", [eventId]);
+    const ticket = (await call("GET", `/tickets/${rows[0].id}`)).json();
+    assert.equal(ticket.eventId, eventId);
+    const page = (await participant.get("/meus-ingressos")).body;
+    assert.ok(page.includes(`<code>${ticket.code}</code>`));
   });
 });

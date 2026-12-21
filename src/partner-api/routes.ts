@@ -5,7 +5,7 @@ import type { Config } from "../config.js";
 import { listEventsOnSale } from "../events/service.js";
 import { toIsoLocal } from "../format.js";
 import { createSimulatedGateway } from "../gateway/simulated.js";
-import { CARD_NUMBER, purchaseTicket } from "../ticketing/service.js";
+import { CARD_NUMBER, findTicket, purchaseTicket } from "../ticketing/service.js";
 import { isEmail } from "../validation.js";
 
 /** Registrar com o prefixo /api/partner: a chave e os erros em JSON valem só nesse escopo. */
@@ -59,6 +59,14 @@ export function partnerApiRoutes(app: FastifyInstance, pool: Pool, config: Confi
     }
     const { id: ticketId, code, status } = result.ticket;
     return reply.code(202).send({ ticketId, code, status });
+  });
+
+  // Sem filtro de canal: o parceiro consulta também ingresso vendido na vitrine.
+  app.get("/tickets/:id", async (request, reply) => {
+    const ticket = await findTicket(pool, (request.params as { id: string }).id);
+    if (!ticket) return reply.code(404).send({ error: "ticket_not_found" });
+    const { id: ticketId, code, eventId, status, checkedIn } = ticket;
+    return { ticketId, code, eventId, status, checkedIn };
   });
 }
 
