@@ -24,7 +24,12 @@ export async function buildApp({
   config,
   logger = false,
 }: AppDeps): Promise<FastifyInstance> {
-  const app = Fastify({ logger: logger && { level: "warn" }, bodyLimit: 64 * 1024 });
+  const app = Fastify({
+    logger: logger && { level: "warn" },
+    bodyLimit: 64 * 1024,
+    // Id comprido demais também é "inexistente": quem responde é a rota, não o roteador.
+    routerOptions: { maxParamLength: 2_000 },
+  });
 
   // Antes do formbody e da sessão: a API só lê JSON, e a chave é conferida antes de tudo.
   await app.register(async (partner) => partnerApiRoutes(partner, pool, config), {
