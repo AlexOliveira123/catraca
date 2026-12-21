@@ -4,23 +4,23 @@
     "F01": {
       "name": "fundacao-e-contas",
       "wave": 1,
-      "status": "pendente",
+      "status": "concluida",
       "dir": "docs/features/F01-fundacao-e-contas",
-      "report": null
+      "report": "docs/features/F01-fundacao-e-contas/reports/01-56660bd.md"
     },
     "F02": {
       "name": "eventos",
       "wave": 2,
-      "status": "pendente",
+      "status": "concluida",
       "dir": "docs/features/F02-eventos",
-      "report": null
+      "report": "docs/features/F02-eventos/reports/01-56660bd.md"
     },
     "F03": {
       "name": "compra-e-gateway",
       "wave": 3,
-      "status": "pendente",
+      "status": "concluida",
       "dir": "docs/features/F03-compra-e-gateway",
-      "report": null
+      "report": "docs/features/F03-compra-e-gateway/reports/01-56660bd.md"
     },
     "F04": {
       "name": "api-parceiros",
