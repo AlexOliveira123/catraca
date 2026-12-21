@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-gates_compose() { docker compose -f compose.gates.yml "$@"; }
+# -p vence COMPOSE_PROJECT_NAME: os gates nunca podem cair no projeto do produto no ar.
+gates_compose() { docker compose -p catraca-gates -f compose.gates.yml "$@"; }
 
 # Relatório de avaliação é imutável: só pode aparecer no commit que o criou.
 check_reports_history() {
