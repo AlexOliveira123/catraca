@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { accountRoutes } from "./accounts/routes.js";
 import type { Config } from "./config.js";
+import { organizerEventRoutes, storefrontRoutes } from "./events/routes.js";
 import { html } from "./http/html.js";
 import { sendNotFound, sendPage } from "./http/layout.js";
 import { registerSession, requireOrganizer } from "./http/session.js";
@@ -33,15 +34,14 @@ export async function buildApp({ pool, logger = false }: AppDeps): Promise<Fasti
   });
 
   accountRoutes(app, pool);
+  storefrontRoutes(app, pool);
 
   // Tudo sob /organizador passa pela guarda, inclusive endereço inexistente (R13).
   await app.register(
     async (organizer) => {
       organizer.addHook("onRequest", requireOrganizer);
       organizer.setNotFoundHandler(async (request, reply) => sendNotFound(request, reply));
-      organizer.get("/", async (request, reply) =>
-        sendPage(request, reply, "Meus eventos", html`<h1>Meus eventos</h1>`),
-      );
+      organizerEventRoutes(organizer, pool);
     },
     { prefix: "/organizador" },
   );

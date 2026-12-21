@@ -5,6 +5,7 @@ import { SEED_PASSWORD, seed } from "../src/accounts/seed.js";
 import { buildApp } from "../src/app.js";
 import type { Config } from "../src/config.js";
 import { createPool, migrate } from "../src/db.js";
+import { toInputDate } from "../src/format.js";
 
 export const ORGANIZER_A = "organizador.a@catraca.test";
 export const ORGANIZER_B = "organizador.b@catraca.test";
@@ -100,4 +101,30 @@ export class Browser {
     if (session) this.cookie = session.value ? `${session.name}=${session.value}` : "";
     return response;
   }
+}
+
+/** Valor de `datetime-local` a N dias de agora, no horário de Brasília. */
+export function inDays(days: number): string {
+  return toInputDate(new Date(Date.now() + days * 24 * 60 * 60 * 1000));
+}
+
+export const EVENT_FORM = {
+  name: "Jazz no Porão",
+  startsAt: inDays(30),
+  venue: "Bar do Zé",
+  capacity: "2",
+  price: "100,00",
+};
+
+/** Cria o evento pela interface e devolve o id. */
+export async function createEventAs(
+  organizer: Browser,
+  form: Partial<typeof EVENT_FORM> = {},
+  publish = true,
+): Promise<string> {
+  const created = await organizer.post("/organizador/eventos/novo", { ...EVENT_FORM, ...form });
+  const id = String(created.headers.location).split("/").at(-1) ?? "";
+  if (created.statusCode !== 303) throw new Error(`criação falhou: ${created.statusCode}`);
+  if (publish) await organizer.post(`/organizador/eventos/${id}/publicar`);
+  return id;
 }
