@@ -14,7 +14,10 @@ import {
   Browser,
   createEventAs,
   createTestContext,
+  DECLINED,
   ORGANIZER_A,
+  ORGANIZER_B,
+  PARTICIPANT,
   type TestContext,
 } from "./support.js";
 
@@ -148,5 +151,94 @@ describe("check-ins simultâneos (AC-F06-2, C-F06-7)", () => {
     } finally {
       canceller.release(true);
     }
+  });
+});
+
+describe("check-in na página de gestão (F06)", () => {
+  let ctx: TestContext;
+  let a: Browser;
+  let b: Browser;
+  before(async () => {
+    ctx = await createTestContext();
+    a = await new Browser(ctx.app).login(ORGANIZER_A);
+    b = await new Browser(ctx.app).login(ORGANIZER_B);
+  });
+  after(() => ctx.close());
+
+  const post = (browser: Browser, eventId: string, code: string) =>
+    browser.post(`/organizador/eventos/${eventId}/checkin`, { code });
+  /** Mensagem exibida ao organizador A, exatamente como está na página. */
+  const message = async (eventId: string, code: string) => {
+    const response = await post(a, eventId, code);
+    assert.equal(response.statusCode, 200);
+    return /<p role="status">([^<]*)<\/p>/.exec(response.body)?.[1];
+  };
+
+  it("libera uma vez, com espaços e minúsculas, e depois diz que já foi usado", async () => {
+    const id = await createEventAs(a);
+    const code = await buy(ctx, id);
+    await deliverDueResponses(ctx.pool);
+    assert.equal(await message(id, ` ${code.toLowerCase()} `), ADMITTED);
+    const usedAt = await checkedInAt(ctx, code);
+    assert.ok(usedAt);
+    assert.equal(await message(id, code), USED);
+    assert.deepEqual(await checkedInAt(ctx, code), usedAt);
+  });
+
+  it("pendente só entra depois da aprovação; recusado não entra (CX-F03-F06)", async () => {
+    const id = await createEventAs(a);
+    const code = await buy(ctx, id);
+    const declined = await buy(ctx, id, DECLINED);
+    assert.equal(await message(id, code), NOT_CONFIRMED);
+    await deliverDueResponses(ctx.pool);
+    assert.equal(await message(id, code), ADMITTED);
+    assert.equal(await message(id, declined), NOT_CONFIRMED);
+    assert.equal(await checkedInAt(ctx, declined), null);
+  });
+
+  it("código inexistente, vazio, malformado ou de outro evento é inválido (CX-F02-F06)", async () => {
+    const id = await createEventAs(a);
+    const foreign = await buy(ctx, await createEventAs(b));
+    const sibling = await buy(ctx, await createEventAs(a));
+    await deliverDueResponses(ctx.pool);
+    for (const code of ["ZZZZZZZZ", "", "  ", "K7Q2\0", "<b>", foreign, sibling]) {
+      assert.equal(await message(id, code), INVALID, JSON.stringify(code));
+    }
+    assert.equal(await checkedInAt(ctx, foreign), null);
+    assert.equal(await checkedInAt(ctx, sibling), null);
+    const withoutBody = await a.post(`/organizador/eventos/${id}/checkin`);
+    assert.ok(withoutBody.body.includes(INVALID));
+  });
+
+  it("só o dono faz check-in: 404, 403 e login, sem marcar o ingresso", async () => {
+    const id = await createEventAs(a, { name: "Só do A" });
+    const code = await buy(ctx, id);
+    await deliverDueResponses(ctx.pool);
+    const other = await post(b, id, code);
+    assert.equal(other.statusCode, 404);
+    assert.doesNotMatch(other.body, /Só do A|Entrada liberada/);
+    const participant = await new Browser(ctx.app).login(PARTICIPANT);
+    assert.equal((await post(participant, id, code)).statusCode, 403);
+    const visitor = await post(new Browser(ctx.app), id, code);
+    assert.equal(visitor.statusCode, 303);
+    assert.match(String(visitor.headers.location), /^\/entrar/);
+    assert.equal(await checkedInAt(ctx, code), null);
+  });
+
+  it("o campo existe em publicado e cancelado, não em rascunho", async () => {
+    const id = await createEventAs(a, {}, false);
+    const hasField = async () =>
+      (await a.get(`/organizador/eventos/${id}`)).body.includes('name="code"');
+    assert.equal(await hasField(), false);
+    await a.post(`/organizador/eventos/${id}/publicar`);
+    assert.equal(await hasField(), true);
+    const code = await buy(ctx, id);
+    await deliverDueResponses(ctx.pool);
+    // O cancelamento é da F05; aqui basta o status do evento.
+    await ctx.pool.query("UPDATE events SET status = 'cancelled' WHERE id = $1", [id]);
+    assert.equal(await hasField(), true);
+    assert.equal(await message(id, code), CANCELLED);
+    assert.equal(await message(id, "ZZZZZZZZ"), INVALID);
+    assert.equal(await checkedInAt(ctx, code), null);
   });
 });
