@@ -10,6 +10,7 @@ import {
   createEventAs,
   createTestContext,
   DECLINED,
+  EVENT_FORM,
   ORGANIZER_A,
   ORGANIZER_B,
   PARTICIPANT,
@@ -132,6 +133,30 @@ describe("cancelamento: página de gestão (F05)", () => {
     assert.equal(visitor.statusCode, 303);
     assert.match(String(visitor.headers.location), /^\/entrar/);
     assert.equal(await eventStatus(id), "published");
+  });
+
+  it("some da vitrine e recusa edição, publicação e compra diretas (AC-F05-2, CX-F02-F05)", async () => {
+    const id = await createEventAs(organizer, { name: "Fora do Ar" });
+    const row = async () =>
+      (await ctx.pool.query("SELECT * FROM events WHERE id = $1", [id])).rows[0];
+    assert.match((await buyer.get("/")).body, /Fora do Ar/);
+    await cancel(id);
+    const cancelled = await row();
+    assert.equal(cancelled.status, "cancelled");
+
+    assert.doesNotMatch((await buyer.get("/")).body, /Fora do Ar/);
+    assert.equal((await buyer.get(`/eventos/${id}`)).statusCode, 404);
+    const edit = await organizer.post(manage(id), { ...EVENT_FORM, name: "Voltou" });
+    assert.equal(edit.statusCode, 409);
+    assert.match(edit.body, /Evento cancelado não pode ser editado\./);
+    assert.equal((await organizer.post(manage(id), {})).statusCode, 409);
+    assert.equal((await organizer.post(`${manage(id)}/publicar`)).statusCode, 409);
+    const purchase = await buyer.post(`/eventos/${id}/comprar`, { cardNumber: APPROVED });
+    assert.equal(purchase.statusCode, 404);
+
+    assert.deepEqual(await row(), cancelled);
+    const { rows } = await ctx.pool.query("SELECT 1 FROM tickets WHERE event_id = $1", [id]);
+    assert.equal(rows.length, 0);
   });
 
   it("participante vê estornado e cancelado, também depois do gateway (AC-F05-3)", async () => {
