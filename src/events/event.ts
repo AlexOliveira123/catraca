@@ -60,12 +60,12 @@ export function parseEventForm(form: EventForm, now: Date): ParsedEvent {
 
   const capacity = /^\d{1,9}$/.test(form.capacity) ? Number(form.capacity) : 0;
   if (capacity < 1 || capacity > MAX_CAPACITY) {
-    errors.push("A lotação precisa ser um número inteiro de no mínimo 1.");
+    errors.push("A lotação precisa ser um número inteiro de 1 a 1.000.000.");
   }
 
   const priceCents = parseBrl(form.price) ?? 0;
   if (priceCents < 1 || priceCents > MAX_PRICE_CENTS) {
-    errors.push("O preço precisa ser um valor em reais maior que zero.");
+    errors.push("O preço precisa ser um valor em reais maior que zero e de até R$ 1.000.000,00.");
   }
 
   if (errors.length > 0 || !startsAt) return { ok: false, form, errors };

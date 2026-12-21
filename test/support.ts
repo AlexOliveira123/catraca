@@ -32,7 +32,7 @@ export async function createTestContext(): Promise<TestContext> {
   const url = new URL(adminUrl);
   url.pathname = `/${name}`;
   const databaseUrl = url.toString();
-  const pool = createPool(databaseUrl);
+  const pool = createTestPool(databaseUrl);
   await migrate(pool);
   await seed(pool);
   const config: Config = {
@@ -49,12 +49,17 @@ export async function createTestContext(): Promise<TestContext> {
     config,
     async close() {
       await app.close();
-      // O DROP com FORCE pode alcançar uma conexão que ainda está se despedindo.
-      pool.removeAllListeners("error").on("error", () => {});
       await pool.end();
       await admin(adminUrl, `DROP DATABASE ${name} WITH (FORCE)`);
     },
   };
+}
+
+/** O DROP com FORCE pode alcançar conexões que ainda estão se despedindo: aqui isso não é erro. */
+export function createTestPool(databaseUrl: string): pg.Pool {
+  const pool = createPool(databaseUrl);
+  pool.removeAllListeners("error").on("error", () => {});
+  return pool;
 }
 
 async function admin(connectionString: string, sql: string): Promise<void> {

@@ -4,6 +4,7 @@ import { settleTicket } from "../ticketing/service.js";
 import type { ChargeOutcome } from "./gateway.js";
 
 const POLL_MS = 200;
+const LANES = 4;
 
 /** Entrega uma resposta vencida. Uma por transação: nunca segura dois ingressos travados. */
 async function deliverNext(pool: Pool): Promise<boolean> {
@@ -24,10 +25,15 @@ async function deliverNext(pool: Pool): Promise<boolean> {
   });
 }
 
+/** Várias em paralelo: `SKIP LOCKED` impede que duas filas peguem a mesma resposta. */
 export async function deliverDueResponses(pool: Pool): Promise<number> {
-  let delivered = 0;
-  while (await deliverNext(pool)) delivered++;
-  return delivered;
+  const drain = async () => {
+    let delivered = 0;
+    while (await deliverNext(pool)) delivered++;
+    return delivered;
+  };
+  const lanes = await Promise.all(Array.from({ length: LANES }, drain));
+  return lanes.reduce((total, delivered) => total + delivered, 0);
 }
 
 /** Devolve a função que para o worker e espera o ciclo em andamento terminar. */

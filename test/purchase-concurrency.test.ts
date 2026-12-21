@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type pg from "pg";
-import { createPool } from "../src/db.js";
 import { updateEvent } from "../src/events/service.js";
 import { createSimulatedGateway } from "../src/gateway/simulated.js";
 import { deliverDueResponses, startGatewayWorker } from "../src/gateway/worker.js";
@@ -11,6 +10,7 @@ import {
   Browser,
   createEventAs,
   createTestContext,
+  createTestPool,
   DECLINED,
   ORGANIZER_A,
   type TestContext,
@@ -27,7 +27,7 @@ describe("lotação sob compras simultâneas (R07, AC-F03-5)", () => {
 
   before(async () => {
     ctx = await createTestContext();
-    otherPool = createPool(ctx.databaseUrl);
+    otherPool = createTestPool(ctx.databaseUrl);
     organizer = await new Browser(ctx.app).login(ORGANIZER_A);
   });
   after(async () => {

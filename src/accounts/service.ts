@@ -12,6 +12,7 @@ const scryptAsync = promisify(scrypt) as (
 const KEY_LENGTH = 32;
 const SESSION_DAYS = 7;
 const MIN_PASSWORD = 8;
+const MAX_PASSWORD = 200;
 
 export type Role = "organizer" | "participant";
 
@@ -45,8 +46,8 @@ export async function registerParticipant(
   const errors: string[] = [];
   if (!isShortText(input.name)) errors.push("Informe o nome.");
   if (!isEmail(input.email)) errors.push("Informe um e-mail válido.");
-  if (input.password.length < MIN_PASSWORD || input.password.length > 200) {
-    errors.push(`A senha precisa ter pelo menos ${MIN_PASSWORD} caracteres.`);
+  if (input.password.length < MIN_PASSWORD || input.password.length > MAX_PASSWORD) {
+    errors.push(`A senha precisa ter de ${MIN_PASSWORD} a ${MAX_PASSWORD} caracteres.`);
   }
   if (errors.length > 0) return { ok: false, errors };
 
