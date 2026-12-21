@@ -129,7 +129,7 @@ Um por aresta do grafo, no mínimo.
 - **CX-F03-F04.** Compras da vitrine e da API disputam a mesma lotação; 30 compras simultâneas pela API em lotação 5 dão 5 respostas 202 e 25 respostas 409; ingresso da vitrine é consultável pela API (R05, R07).
 - **CX-F02-F05.** Cancelar pela página de gestão tira o evento da vitrine e bloqueia edição e publicação, inclusive por requisição direta (R11).
 - **CX-F03-F05.** Resposta do gateway que chega depois do cancelamento não muda nenhum status, e nenhuma compra concorrente sobrevive pendente ou confirmada em evento cancelado (R08, R11).
-- **CX-F02-F06.** O check-in vive na página de gestão e respeita a dona do evento; código de outro evento é `Ingresso inválido para este evento` (R04, R10, R13).
+- **CX-F02-F06.** O check-in vive na página de gestão e respeita o dono do evento; código de outro evento é `Ingresso inválido para este evento` (R04, R10, R13).
 - **CX-F03-F06.** Código emitido na compra é aceito no check-in só depois de o gateway aprovar; pendente e recusado dão `Ingresso não confirmado` (R08, R09, R10).
 - **CX-F02-F07.** Alterar a lotação na gestão muda Vagas disponíveis no painel (R03, R12).
 - **CX-F03-F07.** A receita soma o preço vigente em cada compra, mesmo depois de mudança de preço, e ignora pendentes e recusados (R03, R12).
