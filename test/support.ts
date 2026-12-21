@@ -11,6 +11,8 @@ export const ORGANIZER_A = "organizador.a@catraca.test";
 export const ORGANIZER_B = "organizador.b@catraca.test";
 export const PARTICIPANT = "participante@catraca.test";
 export const PARTNER_KEY = "chave-de-teste";
+export const APPROVED = "4000000000000001";
+export const DECLINED = "4000000000000002";
 
 export interface TestContext {
   app: FastifyInstance;
@@ -47,6 +49,8 @@ export async function createTestContext(): Promise<TestContext> {
     config,
     async close() {
       await app.close();
+      // O DROP com FORCE pode alcançar uma conexão que ainda está se despedindo.
+      pool.removeAllListeners("error").on("error", () => {});
       await pool.end();
       await admin(adminUrl, `DROP DATABASE ${name} WITH (FORCE)`);
     },

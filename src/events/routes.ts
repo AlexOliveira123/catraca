@@ -1,27 +1,27 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
-import { formatBrl, formatDate } from "../format.js";
-import { type Html, html } from "../http/html.js";
-import { errorList, sendNotFound, sendPage } from "../http/layout.js";
+import { formatDate } from "../format.js";
+import { html } from "../http/html.js";
+import { errorList, sendPage } from "../http/layout.js";
 import { type EventForm, parseEventForm, readEventForm, STATUS_LABEL } from "./event.js";
 import { eventFields, loadOwnedEvent, sendManagementPage } from "./management.js";
 import {
   createEvent,
-  type EventOnSale,
-  findEventOnSale,
   listEventsOnSale,
   listOrganizerEvents,
   publishEvent,
   updateEvent,
 } from "./service.js";
-
-export const SOLD_OUT_MESSAGE = "Ingressos esgotados";
+import { eventFacts } from "./storefront.js";
 
 export function storefrontRoutes(app: FastifyInstance, pool: Pool): void {
   app.get("/", async (request, reply) => {
     const events = await listEventsOnSale(pool);
     const list = events.map(
-      (event) => html`<article class="card">${eventSummary(event)}</article>`,
+      (event) => html`<article class="card">
+        <h2><a href="/eventos/${event.id}">${event.name}</a></h2>
+        ${eventFacts(event)}
+      </article>`,
     );
     return sendPage(
       request,
@@ -30,21 +30,6 @@ export function storefrontRoutes(app: FastifyInstance, pool: Pool): void {
       html`<h1>Eventos</h1>${events.length > 0 ? list : html`<p>Nenhum evento à venda no momento.</p>`}`,
     );
   });
-
-  app.get("/eventos/:id", async (request, reply) => {
-    const event = await findEventOnSale(pool, (request.params as { id: string }).id);
-    if (!event) return sendNotFound(request, reply);
-    return sendPage(request, reply, event.name, html`<h1>${event.name}</h1>${eventFacts(event)}`);
-  });
-}
-
-function eventSummary(event: EventOnSale): Html {
-  return html`<h2><a href="/eventos/${event.id}">${event.name}</a></h2>${eventFacts(event)}`;
-}
-
-function eventFacts(event: EventOnSale): Html {
-  return html`<p>${formatDate(event.startsAt)} · ${event.venue} · ${formatBrl(event.priceCents)}</p>
-    <p>${event.availableSeats > 0 ? `Vagas disponíveis: ${event.availableSeats}` : SOLD_OUT_MESSAGE}</p>`;
 }
 
 /** Registrar dentro do escopo /organizador, que já aplica a guarda de papel. */

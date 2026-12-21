@@ -8,6 +8,7 @@ import { organizerEventRoutes, storefrontRoutes } from "./events/routes.js";
 import { html } from "./http/html.js";
 import { sendNotFound, sendPage } from "./http/layout.js";
 import { registerSession, requireOrganizer } from "./http/session.js";
+import { ticketingRoutes } from "./ticketing/routes.js";
 
 export interface AppDeps {
   pool: Pool;
@@ -15,7 +16,11 @@ export interface AppDeps {
   logger?: boolean;
 }
 
-export async function buildApp({ pool, logger = false }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({
+  pool,
+  config,
+  logger = false,
+}: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger: logger && { level: "warn" }, bodyLimit: 64 * 1024 });
   await app.register(cookie);
   await app.register(formbody);
@@ -35,6 +40,7 @@ export async function buildApp({ pool, logger = false }: AppDeps): Promise<Fasti
 
   accountRoutes(app, pool);
   storefrontRoutes(app, pool);
+  ticketingRoutes(app, pool, config);
 
   // Tudo sob /organizador passa pela guarda, inclusive endereço inexistente (R13).
   await app.register(

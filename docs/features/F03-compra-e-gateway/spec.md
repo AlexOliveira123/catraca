@@ -12,7 +12,7 @@
 
 **Custo.** As vendas de um mesmo evento são serializadas, a poucos milissegundos cada. Suficiente para eventos pequenos.
 
-**Prova.** Teste com 30 compras contra lotação 5, repetido em eventos novos e com dois pools (dois processos simulados), mais um teste misto com edição de lotação e recusa ao mesmo tempo. Removida a trava, o teste precisa falhar.
+**Prova.** Teste com 30 compras contra lotação 5, repetido em eventos novos e com dois pools (dois processos simulados), mais um teste misto com edição de lotação e recusa ao mesmo tempo. Verificação por mutação: removido o `FOR UPDATE` de `lockEvent`, o teste aceitou 24 compras em lotação 5 e falhou, como deve.
 
 ## Gateway assíncrono
 - Porta `PaymentGateway.submit(client, charge)`. O simulador grava em `gateway_charges` o resultado e o `respond_at`, **na mesma transação** da compra.

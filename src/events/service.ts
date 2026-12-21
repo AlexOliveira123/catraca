@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from "pg";
 import { type Queryable, withTransaction } from "../db.js";
 import { isId, newId } from "../ids.js";
-import { countOccupied } from "../ticketing/occupancy.js";
+import { availableSeats, countOccupied, OCCUPIES_SEAT } from "../ticketing/occupancy.js";
 import type { Event, EventInput } from "./event.js";
 
 export const EVENT_COLUMNS = `e.id, e.organizer_id AS "organizerId", e.name, e.starts_at AS "startsAt",
@@ -98,17 +98,26 @@ export interface EventOnSale extends Event {
   availableSeats: number;
 }
 
-const ON_SALE = `SELECT ${EVENT_COLUMNS} FROM events e WHERE e.status = 'published'`;
+const ON_SALE = `
+  SELECT ${EVENT_COLUMNS},
+    (SELECT count(*)::int FROM tickets t WHERE t.event_id = e.id AND ${OCCUPIES_SEAT}) AS occupied
+  FROM events e WHERE e.status = 'published'`;
+
+type OnSaleRow = Event & { occupied: number };
+
+const toEventOnSale = ({ occupied, ...event }: OnSaleRow): EventOnSale => ({
+  ...event,
+  availableSeats: availableSeats(event, occupied),
+});
 
 /** Fonte única de "à venda" para a vitrine e para a API de parceiros (R02). */
 export async function listEventsOnSale(db: Queryable): Promise<EventOnSale[]> {
-  const { rows } = await db.query<Event>(`${ON_SALE} ORDER BY e.starts_at, e.id`);
-  return rows.map((event) => ({ ...event, availableSeats: event.capacity }));
+  const { rows } = await db.query<OnSaleRow>(`${ON_SALE} ORDER BY e.starts_at, e.id`);
+  return rows.map(toEventOnSale);
 }
 
 export async function findEventOnSale(db: Queryable, id: string): Promise<EventOnSale | null> {
   if (!isId(id)) return null;
-  const { rows } = await db.query<Event>(`${ON_SALE} AND e.id = $1`, [id]);
-  const event = rows[0];
-  return event ? { ...event, availableSeats: event.capacity } : null;
+  const { rows } = await db.query<OnSaleRow>(`${ON_SALE} AND e.id = $1`, [id]);
+  return rows[0] ? toEventOnSale(rows[0]) : null;
 }
