@@ -11,7 +11,7 @@
     "start": "node dist/server.js",
     "dev": "tsx watch src/server.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "biome check .",
+    "lint": "biome check --error-on-warnings .",
     "format": "biome check --write .",
     "test": "node --import tsx --test --test-concurrency=2 \"test/**/*.test.ts\"",
     "artifacts": "node scripts/check-artifacts.mjs",
