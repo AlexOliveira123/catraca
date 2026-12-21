@@ -1,0 +1,50 @@
+import cookie from "@fastify/cookie";
+import formbody from "@fastify/formbody";
+import Fastify, { type FastifyInstance } from "fastify";
+import type { Pool } from "pg";
+import { accountRoutes } from "./accounts/routes.js";
+import type { Config } from "./config.js";
+import { html } from "./http/html.js";
+import { sendNotFound, sendPage } from "./http/layout.js";
+import { registerSession, requireOrganizer } from "./http/session.js";
+
+export interface AppDeps {
+  pool: Pool;
+  config: Config;
+  logger?: boolean;
+}
+
+export async function buildApp({ pool, logger = false }: AppDeps): Promise<FastifyInstance> {
+  const app = Fastify({ logger: logger && { level: "warn" }, bodyLimit: 64 * 1024 });
+  await app.register(cookie);
+  await app.register(formbody);
+  registerSession(app, pool);
+
+  app.setNotFoundHandler(async (request, reply) => sendNotFound(request, reply));
+  app.setErrorHandler(async (error: { statusCode?: number }, request, reply) => {
+    const status = error.statusCode && error.statusCode < 500 ? error.statusCode : 500;
+    if (status === 500) request.log.error(error);
+    return sendPage(request, reply, "Erro", html`<h1>Não foi possível concluir</h1>`, status);
+  });
+
+  app.get("/saude", async () => {
+    await pool.query("SELECT 1");
+    return { status: "ok" };
+  });
+
+  accountRoutes(app, pool);
+
+  // Tudo sob /organizador passa pela guarda, inclusive endereço inexistente (R13).
+  await app.register(
+    async (organizer) => {
+      organizer.addHook("onRequest", requireOrganizer);
+      organizer.setNotFoundHandler(async (request, reply) => sendNotFound(request, reply));
+      organizer.get("/", async (request, reply) =>
+        sendPage(request, reply, "Meus eventos", html`<h1>Meus eventos</h1>`),
+      );
+    },
+    { prefix: "/organizador" },
+  );
+
+  return app;
+}

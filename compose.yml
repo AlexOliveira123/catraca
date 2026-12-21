@@ -1,0 +1,41 @@
+name: catraca
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: catraca
+      POSTGRES_PASSWORD: catraca
+      POSTGRES_DB: catraca
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # Pela rede, não pelo socket: durante o initdb o Postgres só atende no socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U catraca -d catraca"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  app:
+    build:
+      context: .
+      target: runtime
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://catraca:catraca@db:5432/catraca
+      # Chave de demonstração, documentada no README. Só existe no ambiente local.
+      PARTNER_API_KEY: ${PARTNER_API_KEY:-catraca-parceiro-local}
+      GATEWAY_DELAY_SCALE: ${GATEWAY_DELAY_SCALE:-1}
+    ports:
+      - "${CATRACA_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/saude').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+volumes:
+  db-data:

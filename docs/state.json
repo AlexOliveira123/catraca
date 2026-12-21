@@ -1,0 +1,54 @@
+{
+  "project": "catraca",
+  "features": {
+    "F01": {
+      "name": "fundacao-e-contas",
+      "wave": 1,
+      "status": "pendente",
+      "dir": "docs/features/F01-fundacao-e-contas",
+      "report": null
+    },
+    "F02": {
+      "name": "eventos",
+      "wave": 2,
+      "status": "pendente",
+      "dir": "docs/features/F02-eventos",
+      "report": null
+    },
+    "F03": {
+      "name": "compra-e-gateway",
+      "wave": 3,
+      "status": "pendente",
+      "dir": "docs/features/F03-compra-e-gateway",
+      "report": null
+    },
+    "F04": {
+      "name": "api-parceiros",
+      "wave": 4,
+      "status": "pendente",
+      "dir": "docs/features/F04-api-parceiros",
+      "report": null
+    },
+    "F05": {
+      "name": "cancelamento",
+      "wave": 4,
+      "status": "pendente",
+      "dir": "docs/features/F05-cancelamento",
+      "report": null
+    },
+    "F06": {
+      "name": "checkin",
+      "wave": 4,
+      "status": "pendente",
+      "dir": "docs/features/F06-checkin",
+      "report": null
+    },
+    "F07": {
+      "name": "painel",
+      "wave": 5,
+      "status": "pendente",
+      "dir": "docs/features/F07-painel",
+      "report": null
+    }
+  }
+}

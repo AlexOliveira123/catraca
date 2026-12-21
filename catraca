@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Ponto de entrada do harness. Precisa só de Docker e Git no host.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+gates_compose() { docker compose -f compose.gates.yml "$@"; }
+
+# Relatório de avaliação é imutável: só pode aparecer no commit que o criou.
+check_reports_history() {
+  local report commits failed=0
+  while IFS= read -r report; do
+    commits=$(git log --format=%h -- "$report" | wc -l | tr -d ' ')
+    if [ "$commits" -gt 1 ]; then
+      echo "relatório alterado depois de criado: $report"
+      failed=1
+    fi
+  done < <(git ls-files 'docs/features/*/reports/*.md')
+  if [ -n "$(git diff --name-only --diff-filter=MD HEAD -- 'docs/features/*/reports/*.md')" ]; then
+    echo "há relatório modificado na cópia de trabalho"
+    failed=1
+  fi
+  return "$failed"
+}
+
+case "${1:-}" in
+  up)
+    docker compose up -d --build --wait
+    echo "Catraca no ar: http://localhost:${CATRACA_PORT:-3000}"
+    ;;
+  down)
+    docker compose down --remove-orphans
+    ;;
+  reset)
+    docker compose down --remove-orphans --volumes
+    ;;
+  gates)
+    check_reports_history
+    trap 'gates_compose down --remove-orphans --volumes >/dev/null 2>&1' EXIT
+    gates_compose build
+    gates_compose run --rm gates
+    echo "Gates: ok"
+    ;;
+  logs)
+    docker compose logs -f app
+    ;;
+  *)
+    echo "uso: ./catraca <up|down|gates|logs|reset>"
+    echo "  up     sobe o produto com a seed e espera ficar pronto"
+    echo "  down   derruba tudo e mantém os dados"
+    echo "  gates  lint, tipos, artefatos e testes, em containers descartáveis"
+    echo "  logs   acompanha o log do produto"
+    echo "  reset  derruba e apaga os dados"
+    exit 1
+    ;;
+esac
