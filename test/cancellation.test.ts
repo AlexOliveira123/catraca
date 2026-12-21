@@ -106,7 +106,10 @@ describe("cancelamento: página de gestão (F05)", () => {
     assert.equal(response.headers.location, manage(id));
     const page = (await organizer.get(manage(id))).body;
     assert.match(page, /Status: <strong>Cancelado<\/strong>/);
-    assert.ok(!page.includes(`action="${manage(id)}`), "nenhuma ação sobre o evento");
+    // O check-in pode continuar na página (R10); o que some é o que altera o evento.
+    for (const action of ["", "/publicar", "/cancelar"]) {
+      assert.ok(!page.includes(`action="${manage(id)}${action}"`), `sem ação "${action}"`);
+    }
   });
 
   it("recusa rascunho e segundo cancelamento com 409", async () => {
