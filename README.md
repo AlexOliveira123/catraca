@@ -54,9 +54,9 @@ Cada pasta tem `spec.md`, `plan.md`, `contract.md` e `reports/`:
 
 | Feature | Branch | PR |
 |---|---|---|
-| F04 | `feat/f04-api-parceiros` | pendente de publicação |
-| F05 | `feat/f05-cancelamento` | pendente de publicação |
-| F06 | `feat/f06-checkin` | pendente de publicação |
+| F04 | `feat/f04-api-parceiros` | [#1](https://github.com/AlexOliveira123/catraca/pull/1) |
+| F05 | `feat/f05-cancelamento` | [#2](https://github.com/AlexOliveira123/catraca/pull/2) |
+| F06 | `feat/f06-checkin` | [#3](https://github.com/AlexOliveira123/catraca/pull/3) |
 
 ## Decisões
 
