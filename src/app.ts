@@ -3,6 +3,7 @@ import formbody from "@fastify/formbody";
 import Fastify, { type FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { accountRoutes } from "./accounts/routes.js";
+import { cancellationRoutes } from "./cancellation/routes.js";
 import type { Config } from "./config.js";
 import { organizerEventRoutes, storefrontRoutes } from "./events/routes.js";
 import { html } from "./http/html.js";
@@ -48,6 +49,7 @@ export async function buildApp({
       organizer.addHook("onRequest", requireOrganizer);
       organizer.setNotFoundHandler(async (request, reply) => sendNotFound(request, reply));
       organizerEventRoutes(organizer, pool);
+      cancellationRoutes(organizer, pool);
     },
     { prefix: "/organizador" },
   );

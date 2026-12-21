@@ -11,6 +11,8 @@ import {
   createTestContext,
   DECLINED,
   ORGANIZER_A,
+  ORGANIZER_B,
+  PARTICIPANT,
   type TestContext,
 } from "./support.js";
 
@@ -73,5 +75,77 @@ describe("cancelamento: transições (F05)", () => {
     assert.deepEqual(await cancelEvent(ctx.pool, id), refused);
     assert.equal(await eventStatus(id), "cancelled");
     assert.deepEqual(await cancelEvent(ctx.pool, "evt_nao_existe"), refused);
+  });
+});
+
+describe("cancelamento: página de gestão (F05)", () => {
+  let ctx: TestContext;
+  let organizer: Browser;
+  let buyer: Browser;
+  before(async () => {
+    ctx = await createTestContext();
+    organizer = await new Browser(ctx.app).login(ORGANIZER_A);
+    buyer = await new Browser(ctx.app).login(PARTICIPANT);
+  });
+  after(() => ctx.close());
+
+  const manage = (id: string) => `/organizador/eventos/${id}`;
+  const cancel = (id: string, browser = organizer) => browser.post(`${manage(id)}/cancelar`);
+  const eventStatus = async (id: string) =>
+    (await ctx.pool.query("SELECT status FROM events WHERE id = $1", [id])).rows[0].status;
+
+  it("cancela pela página, que fica sem edição, publicação e cancelamento (AC-F05-1)", async () => {
+    const id = await createEventAs(organizer);
+    const before = (await organizer.get(manage(id))).body;
+    assert.match(before, new RegExp(`action="${manage(id)}/cancelar"`));
+    assert.match(before, /<input type="checkbox"[^>]* required>/);
+
+    const response = await cancel(id);
+    assert.equal(response.statusCode, 303);
+    assert.equal(response.headers.location, manage(id));
+    const page = (await organizer.get(manage(id))).body;
+    assert.match(page, /Status: <strong>Cancelado<\/strong>/);
+    assert.ok(!page.includes(`action="${manage(id)}`), "nenhuma ação sobre o evento");
+  });
+
+  it("recusa rascunho e segundo cancelamento com 409", async () => {
+    const draft = await createEventAs(organizer, {}, false);
+    assert.doesNotMatch((await organizer.get(manage(draft))).body, /\/cancelar"/);
+    const refused = await cancel(draft);
+    assert.equal(refused.statusCode, 409);
+    assert.match(refused.body, /Só evento publicado pode ser cancelado\./);
+    assert.equal(await eventStatus(draft), "draft");
+
+    const id = await createEventAs(organizer);
+    await cancel(id);
+    assert.equal((await cancel(id)).statusCode, 409);
+    assert.equal(await eventStatus(id), "cancelled");
+  });
+
+  it("só o dono cancela", async () => {
+    const id = await createEventAs(organizer, { name: "Só do A" });
+    const foreign = await cancel(id, await new Browser(ctx.app).login(ORGANIZER_B));
+    assert.equal(foreign.statusCode, 404);
+    assert.doesNotMatch(foreign.body, /Só do A/);
+    assert.equal((await cancel(id, buyer)).statusCode, 403);
+    const visitor = await cancel(id, new Browser(ctx.app));
+    assert.equal(visitor.statusCode, 303);
+    assert.match(String(visitor.headers.location), /^\/entrar/);
+    assert.equal(await eventStatus(id), "published");
+  });
+
+  it("participante vê estornado e cancelado, também depois do gateway (AC-F05-3)", async () => {
+    const id = await createEventAs(organizer, { name: "Dois Ingressos" });
+    await buyer.post(`/eventos/${id}/comprar`, { cardNumber: APPROVED });
+    await deliverDueResponses(ctx.pool);
+    await buyer.post(`/eventos/${id}/comprar`, { cardNumber: APPROVED });
+    await cancel(id);
+    const statuses = async () =>
+      [...(await buyer.get("/meus-ingressos")).body.matchAll(/<td>(\p{L}+)<\/td>\s*<td><code>/gu)]
+        .map((match) => match[1])
+        .sort();
+    assert.deepEqual(await statuses(), ["cancelado", "estornado"]);
+    await deliverDueResponses(ctx.pool);
+    assert.deepEqual(await statuses(), ["cancelado", "estornado"]);
   });
 });
