@@ -47,8 +47,8 @@ describe("cancelamento sob concorrência (CX-F03-F05)", () => {
       cardNumber: i % 4 === 3 ? DECLINED : APPROVED,
       buyer: { channel: "partner", email: `carga${i}@example.com` },
     });
-  const burst = (eventId: string) =>
-    Promise.all(Array.from({ length: BURST }, (_, i) => buy(eventId, i)));
+  const burst = (eventId: string, from = 0, to = BURST) =>
+    Promise.all(Array.from({ length: to - from }, (_, i) => buy(eventId, from + i)));
   const tickets = async (eventId: string): Promise<Array<{ id: string; status: string }>> =>
     (
       await ctx.pool.query("SELECT id, status FROM tickets WHERE event_id = $1 ORDER BY id", [
@@ -81,19 +81,21 @@ describe("cancelamento sob concorrência (CX-F03-F05)", () => {
           await sleep(1);
         }
       };
-      const cancel = async (pool: pg.Pool) => {
-        await sleep(round % 8); // o cancelamento cai em um ponto diferente a cada rodada
-        return cancelEvent(pool, eventId);
-      };
       const deliveries = Promise.all([deliver(ctx.pool), deliver(otherPool)]);
-      const work = Promise.all([burst(eventId), cancel(ctx.pool), cancel(otherPool)]).finally(
-        () => {
-          racing = false;
-        },
-      );
-      const [[purchases, ...cancellations]] = await Promise.all([work, deliveries]);
+      // O cancelamento entra na fila da trava em um ponto diferente a cada rodada.
+      const position = round % BURST;
+      const work = Promise.all([
+        burst(eventId, 0, position),
+        cancelEvent(ctx.pool, eventId),
+        cancelEvent(otherPool, eventId),
+        burst(eventId, position, BURST),
+      ]).finally(() => {
+        racing = false;
+      });
+      const [[early, first, second, late]] = await Promise.all([work, deliveries]);
+      const purchases = [...early, ...late];
 
-      assert.equal(cancellations.filter((result) => result.ok).length, 1, `rodada ${round}`);
+      assert.deepEqual([first.ok, second.ok].sort(), [false, true], `rodada ${round}`);
       for (const result of purchases) {
         assert.ok(result.ok || result.reason === "event_not_available", `rodada ${round}`);
       }
