@@ -25,30 +25,30 @@
     "F04": {
       "name": "api-parceiros",
       "wave": 4,
-      "status": "pendente",
+      "status": "concluida",
       "dir": "docs/features/F04-api-parceiros",
-      "report": null
+      "report": "docs/features/F04-api-parceiros/reports/01-17c60ca.md"
     },
     "F05": {
       "name": "cancelamento",
       "wave": 4,
-      "status": "pendente",
+      "status": "concluida",
       "dir": "docs/features/F05-cancelamento",
-      "report": null
+      "report": "docs/features/F05-cancelamento/reports/01-17c60ca.md"
     },
     "F06": {
       "name": "checkin",
       "wave": 4,
-      "status": "pendente",
+      "status": "concluida",
       "dir": "docs/features/F06-checkin",
-      "report": null
+      "report": "docs/features/F06-checkin/reports/01-17c60ca.md"
     },
     "F07": {
       "name": "painel",
       "wave": 5,
-      "status": "pendente",
+      "status": "concluida",
       "dir": "docs/features/F07-painel",
-      "report": null
+      "report": "docs/features/F07-painel/reports/01-17c60ca.md"
     }
   }
 }
